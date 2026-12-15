@@ -11,7 +11,7 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "dev.soupslurpr.transcribro"
+        applicationId = "dev.soupslurpr.transcribro.diktat"
         minSdk = 29
         targetSdk = 36
         versionCode = 7

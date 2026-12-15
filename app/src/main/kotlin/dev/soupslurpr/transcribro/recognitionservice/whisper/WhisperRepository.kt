@@ -5,7 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import com.whispercpp.whisper.WhisperContext
 
 class WhisperRepository(
-    private val whisperLocalDataSource: WhisperLocalDataSource
+    private val whisperLocalDataSource: WhisperLocalDataSource,
+    private val languageProvider: () -> String = { "en" },
+    private val promptProvider: () -> String = { "" },
 ) {
 
     private var whisperContext: MutableState<WhisperContext?> =
@@ -36,7 +38,7 @@ class WhisperRepository(
             buffer = newBuffer
         }
 
-        val transcript = whisperContext.value?.transcribeData(buffer, ((data.size / 16000f) * 1000f).toLong()) ?: ""
+        val transcript = whisperContext.value?.transcribeData(buffer, ((data.size / 16000f) * 1000f).toLong(), languageProvider(), promptProvider()) ?: ""
         return transcript.removeSuffix(" .") // remove hallucination
     }
 

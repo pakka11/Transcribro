@@ -1,0 +1,33 @@
+name: Build APK
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Whisper model file from ggerganov/whisper.cpp on Hugging Face"
+        default: "ggml-small-q5_1.bin"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK parts
+        run: sdkmanager "ndk;27.2.12479018" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1"
+      - name: Download multilingual Whisper model
+        run: |
+          rm -f app/src/main/assets/models/whisper/*.bin
+          curl -L --fail -o app/src/main/assets/models/whisper/model.bin \
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${{ github.event.inputs.model || 'ggml-small-q5_1.bin' }}"
+          ls -la app/src/main/assets/models/whisper/
+      - name: Build
+        run: ./gradlew assembleDebug -s
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diktat-apk
+          path: app/build/outputs/apk/debug/*.apk

@@ -22,6 +22,8 @@ import dev.soupslurpr.transcribro.recognitionservice.silerovad.SileroVadReposito
 import dev.soupslurpr.transcribro.recognitionservice.whisper.WhisperApi
 import dev.soupslurpr.transcribro.recognitionservice.whisper.WhisperLocalDataSource
 import dev.soupslurpr.transcribro.recognitionservice.whisper.WhisperRepository
+import dev.soupslurpr.transcribro.claude.ClaudeSettings
+import dev.soupslurpr.transcribro.claude.ClaudeSmoother
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,12 +69,14 @@ class MainRecognitionService : RecognitionService() {
                     override fun getWhisperContext(): WhisperContext {
                         return WhisperContext.createContextFromAsset(
                             application.assets,
-                            "models/whisper/ggml-model-whisper-tiny.en-q8_0.bin"
+                            "models/whisper/model.bin"
                         )
                     }
                 },
                 ioDispatcher = Dispatchers.IO,
-            )
+            ),
+            languageProvider = { ClaudeSettings.language(this) },
+            promptProvider = { ClaudeSettings.whisperPrompt(this) },
         )
 
     private val sileroVadRepository = SileroVadRepository(
@@ -449,7 +453,9 @@ class MainRecognitionService : RecognitionService() {
                 return@recordAndTranscribe
             }
 
-            val transcription = transcriptions.toSortedMap().values.joinToString { it.text ?: "" }
+            val rawTranscription = transcriptions.toSortedMap().values.joinToString { it.text ?: "" }
+            // Replacement list + optional Claude cleanup; falls back to the raw text on any failure
+            val transcription = runBlocking { ClaudeSmoother.process(applicationContext, rawTranscription) }
 
             val bundle = Bundle().apply {
                 putStringArrayList(
