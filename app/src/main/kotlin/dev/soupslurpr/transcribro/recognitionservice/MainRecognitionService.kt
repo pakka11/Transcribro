@@ -24,6 +24,7 @@ import dev.soupslurpr.transcribro.recognitionservice.whisper.WhisperLocalDataSou
 import dev.soupslurpr.transcribro.recognitionservice.whisper.WhisperRepository
 import dev.soupslurpr.transcribro.claude.ClaudeSettings
 import dev.soupslurpr.transcribro.claude.ClaudeSmoother
+import dev.soupslurpr.transcribro.claude.DiagLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -114,6 +115,7 @@ class MainRecognitionService : RecognitionService() {
         val autoStopRecognition = recognizerIntent?.extras?.getBoolean(EXTRA_AUTO_STOP) ?: true
         val isPartialResults = recognizerIntent?.extras?.getBoolean(RecognizerIntent.EXTRA_PARTIAL_RESULTS)
         val speechStartPadMs = 24000
+        DiagLog.i("onStartListening (autoStop=$autoStopRecognition, partial=$isPartialResults)")
 
         if (recordAndTranscribeJob?.isActive == true) {
             listener?.error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
@@ -139,6 +141,7 @@ class MainRecognitionService : RecognitionService() {
             .setEncoding(encoding)
             .build()
 
+        DiagLog.i("AudioRecord wird erstellt")
         val audioRecord = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && attributionContext != null) {
             try {
                 AudioRecord.Builder()
@@ -252,6 +255,7 @@ class MainRecognitionService : RecognitionService() {
             var transcriptionIndex by mutableIntStateOf(0)
 
             listener?.readyForSpeech(Bundle())
+            DiagLog.i("Aufnahme läuft (bufferSize=$bufferSize)")
 
             while (isRecording.get() && isActive) {
                 val buffer = ShortArray(bufferSize)
@@ -454,6 +458,7 @@ class MainRecognitionService : RecognitionService() {
             }
 
             val rawTranscription = transcriptions.toSortedMap().values.joinToString { it.text ?: "" }
+            DiagLog.i("Whisper-Rohtext (${transcriptions.size} Segment(e), ${totalTranscriptionTime} ms): \"$rawTranscription\"")
             // Replacement list + optional Claude cleanup; falls back to the raw text on any failure
             val transcription = runBlocking { ClaudeSmoother.process(applicationContext, rawTranscription) }
 
@@ -467,6 +472,7 @@ class MainRecognitionService : RecognitionService() {
             }
 
 
+            DiagLog.i("Ergebnis an Tastatur: \"$transcription\"")
             try {
                 listener?.results(bundle)
             } catch (e: RemoteException) {
@@ -476,6 +482,7 @@ class MainRecognitionService : RecognitionService() {
     }
 
     override fun onCancel(listener: Callback?) {
+        DiagLog.i("onCancel")
         recordAndTranscribeJob?.cancel()
         transcribeJobs.forEach {
             it.cancel()
@@ -484,6 +491,7 @@ class MainRecognitionService : RecognitionService() {
     }
 
     override fun onStopListening(listener: Callback?) {
+        DiagLog.i("onStopListening")
         stopListening = true
     }
 

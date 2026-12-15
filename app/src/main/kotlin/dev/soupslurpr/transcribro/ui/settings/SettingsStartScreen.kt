@@ -131,6 +131,9 @@ fun SettingsStartScreen(
             ClaudeSettingsSection()
         }
         item {
+            DiagnosticsSection()
+        }
+        item {
             SettingsCategory(
                 stringResource(R.string.about_setting_category)
             )

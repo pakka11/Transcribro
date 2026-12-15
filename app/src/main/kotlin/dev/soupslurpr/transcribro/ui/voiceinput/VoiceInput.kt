@@ -247,6 +247,7 @@ class VoiceInput : InputMethodService() {
                                             speechRecognizer.value!!.setRecognitionListener(object :
                                                 RecognitionListener {
                                                 override fun onReadyForSpeech(params: Bundle?) {
+                                                    dev.soupslurpr.transcribro.claude.DiagLog.i("Tastatur: onReadyForSpeech")
                                                     isRecognizing = true
 
                                                     if (audioManager.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
@@ -271,6 +272,7 @@ class VoiceInput : InputMethodService() {
                                                 }
 
                                                 override fun onError(error: Int) {
+                                                    dev.soupslurpr.transcribro.claude.DiagLog.w("Tastatur: onError($error)")
                                                     when (error) {
                                                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                                                             showInsufficientPermissionsError = true
@@ -291,6 +293,7 @@ class VoiceInput : InputMethodService() {
                                                 }
 
                                                 override fun onResults(results: Bundle?) {
+                                                    dev.soupslurpr.transcribro.claude.DiagLog.i("Tastatur: onResults ${results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)}")
                                                     isRecognizing = false
 
                                                     if (audioManager.ringerMode == AudioManager.RINGER_MODE_NORMAL) {

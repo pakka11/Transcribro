@@ -15,7 +15,15 @@ class WhisperRepository(
 
     private suspend fun loadWhisperContextIfNull() {
         if (whisperContext.value == null) {
-            whisperContext.value = whisperLocalDataSource.getWhisperContext()
+            dev.soupslurpr.transcribro.claude.DiagLog.i("Lade Whisper-Modell ...")
+            val t0 = System.currentTimeMillis()
+            try {
+                whisperContext.value = whisperLocalDataSource.getWhisperContext()
+            } catch (e: Throwable) {
+                dev.soupslurpr.transcribro.claude.DiagLog.e("Modell konnte nicht geladen werden", e)
+                throw e
+            }
+            dev.soupslurpr.transcribro.claude.DiagLog.i("Modell geladen in ${System.currentTimeMillis() - t0} ms")
         }
     }
 
@@ -38,7 +46,9 @@ class WhisperRepository(
             buffer = newBuffer
         }
 
+        dev.soupslurpr.transcribro.claude.DiagLog.i("Transkribiere ${data.size / 16} ms Audio, Sprache=${languageProvider()}")
         val transcript = whisperContext.value?.transcribeData(buffer, ((data.size / 16000f) * 1000f).toLong(), languageProvider(), promptProvider()) ?: ""
+        dev.soupslurpr.transcribro.claude.DiagLog.i("Whisper-Segment: \"$transcript\"")
         return transcript.removeSuffix(" .") // remove hallucination
     }
 

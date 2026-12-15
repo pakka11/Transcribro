@@ -74,7 +74,8 @@ object ClaudeSmoother {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
 
             if (conn.responseCode !in 200..299) {
-                Log.w(TAG, "HTTP ${conn.responseCode}")
+                val err = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300)
+                DiagLog.w("Claude HTTP ${conn.responseCode}: $err")
                 return null
             }
             val response = conn.inputStream.bufferedReader().use { it.readText() }
@@ -98,15 +99,19 @@ object ClaudeSmoother {
             raw
         }
 
-        if (!ClaudeSettings.enabled(context)) return@withContext replaced
+        if (!ClaudeSettings.enabled(context)) {
+            DiagLog.i("Claude-Glättung aus")
+            return@withContext replaced
+        }
         val apiKey = ClaudeSettings.apiKey(context)
         if (apiKey.isEmpty() || replaced.isBlank()) return@withContext replaced
 
+        DiagLog.i("Sende an Claude (${ClaudeSettings.model(context)}) ...")
         try {
             callClaude(apiKey, ClaudeSettings.model(context), ClaudeSettings.glossary(context), replaced)
                 ?: replaced
         } catch (e: Exception) {
-            Log.w(TAG, "Claude call failed, using raw text", e)
+            DiagLog.e("Claude-Aufruf fehlgeschlagen, nutze Rohtext", e)
             replaced
         }
     }
