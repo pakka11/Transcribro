@@ -21,7 +21,17 @@ private class CpuInfo(private val lines: List<String>) {
     private fun getHighPerfCpuCountByFrequencies(): Int =
         getCpuValues(property = "processor") { getMaxCpuFrequency(it.toInt()) }
             .also { Log.d(LOG_TAG, "Binned cpu frequencies (frequency, count): ${it.binnedValues()}") }
-            .countOnlyMax()
+            .countFastCores()
+
+    /**
+     * Counts all cores clocked at >= 70 % of the fastest core, clamped to 2..8.
+     * The original "only the fastest bin" rule picks a single thread on modern SoCs
+     * with 1 prime core (e.g. 1+3+6 layouts), which makes larger models unusably slow.
+     */
+    private fun List<Int>.countFastCores(): Int {
+        val max = maxOrNull() ?: return 0
+        return count { it >= max * 0.7 }.coerceIn(2, 8)
+    }
 
     private fun getHighPerfCpuCountByVariant(): Int =
         getCpuValues(property = "CPU variant") { it.substringAfter("0x").toInt(radix = 16) }
