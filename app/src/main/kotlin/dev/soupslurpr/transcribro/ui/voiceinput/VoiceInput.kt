@@ -108,6 +108,9 @@ private var showInsufficientPermissionsError by mutableStateOf(false)
 
 private var isSpeaking by mutableStateOf(false)
 
+// Diktat: true after the user tapped the mic to finish; shows "wird transkribiert" until results arrive
+private var stopRequested by mutableStateOf(false)
+
 class VoiceInput : InputMethodService() {
     private val voiceInputLifecycleOwner = VoiceInputLifecycleOwner()
 
@@ -542,8 +545,10 @@ class VoiceInput : InputMethodService() {
                                                 checked = isRecognizing,
                                                 onCheckedChange = {
                                                     if (isRecognizing) {
+                                                        stopRequested = true
                                                         speechRecognizer.value?.stopListening()
                                                     } else {
+                                                        stopRequested = false
                                                         speechRecognizer.value?.startListening(
                                                             getStartListeningIntent(
                                                                 autoStopRecognition
@@ -558,15 +563,27 @@ class VoiceInput : InputMethodService() {
                                                     .padding(top = 2.dp),
                                                 shape = RoundedCornerShape(10.dp)
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Mic,
-                                                    contentDescription = if (isRecognizing) {
-                                                        "Speech recognition active"
-                                                    } else {
-                                                        "Speech recognition inactive"
-                                                    },
-                                                    modifier = Modifier.size(165.dp)
-                                                )
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Mic,
+                                                        contentDescription = if (isRecognizing) {
+                                                            "Speech recognition active"
+                                                        } else {
+                                                            "Speech recognition inactive"
+                                                        },
+                                                        modifier = Modifier.size(120.dp)
+                                                    )
+                                                    Text(
+                                                        text = when {
+                                                            isRecognizing && stopRequested -> "Wird transkribiert …\nbitte warten"
+                                                            isRecognizing && isSpeaking -> "Höre zu …\nzum Beenden tippen"
+                                                            isRecognizing -> "Aufnahme läuft\nzum Beenden tippen"
+                                                            else -> "Tippen zum Diktieren"
+                                                        },
+                                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                                    )
+                                                }
                                             }
                                         }
                                         Spacer(modifier = Modifier.size(8.dp))

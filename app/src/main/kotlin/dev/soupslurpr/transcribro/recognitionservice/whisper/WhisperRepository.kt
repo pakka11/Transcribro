@@ -47,8 +47,9 @@ class WhisperRepository(
         }
 
         dev.soupslurpr.transcribro.claude.DiagLog.i("Transkribiere ${data.size / 16} ms Audio, Sprache=${languageProvider()}")
+        val tStart = System.currentTimeMillis()
         val transcript = whisperContext.value?.transcribeData(buffer, ((data.size / 16000f) * 1000f).toLong(), languageProvider(), promptProvider()) ?: ""
-        dev.soupslurpr.transcribro.claude.DiagLog.i("Whisper-Segment: \"$transcript\"")
+        dev.soupslurpr.transcribro.claude.DiagLog.i("Whisper-Segment nach ${System.currentTimeMillis() - tStart} ms: \"$transcript\"")
         return transcript.removeSuffix(" .") // remove hallucination
     }
 
