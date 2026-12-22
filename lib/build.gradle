@@ -16,6 +16,9 @@ android {
         }
         externalNativeBuild {
             cmake {
+                // Diktat: always build whisper/ggml optimized (-O3), also in debug APKs.
+                // A Debug native build runs Whisper 10-30x slower.
+                arguments "-DCMAKE_BUILD_TYPE=Release"
                 // When set, builds whisper.android against the version located
                 // at GGML_HOME instead of the copy bundled with whisper.cpp.
                 if (
