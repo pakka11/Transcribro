@@ -31,10 +31,21 @@ private fun SettingsTextField(label: String, initial: String, singleLine: Boolea
 fun ClaudeSettingsSection() {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(ClaudeSettings.enabled(context)) }
+    var useSystem by remember { mutableStateOf(ClaudeSettings.useSystemRecognizer(context)) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingsCategory("Diktat: Sprache, Wörterbuch, Claude")
 
+        SettingsSwitchItem(
+            name = "Android-Spracherkennung",
+            description = if (useSystem) "Online, schnell, Live-Text (meist Google). Aus = lokales Whisper-Modell"
+            else "Aus: lokales Whisper-Modell (offline, langsam)",
+            checked = useSystem,
+            onCheckedChange = {
+                useSystem = it
+                ClaudeSettings.set(context, "use_system_recognizer", it)
+            }
+        )
         SettingsTextField("Sprache (z. B. de, en)", ClaudeSettings.language(context), true) {
             ClaudeSettings.set(context, "language", it)
         }

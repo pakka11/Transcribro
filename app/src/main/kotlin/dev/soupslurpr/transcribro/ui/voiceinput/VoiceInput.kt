@@ -111,6 +111,10 @@ private var isSpeaking by mutableStateOf(false)
 // Diktat: true after the user tapped the mic to finish; shows "wird transkribiert" until results arrive
 private var stopRequested by mutableStateOf(false)
 
+// Diktat: dictation through the phone's built-in recognizer (see SystemDictation)
+private var systemDictation: dev.soupslurpr.transcribro.claude.SystemDictation? = null
+private var dictationNeedsLeadingSpace = false
+
 class VoiceInput : InputMethodService() {
     private val voiceInputLifecycleOwner = VoiceInputLifecycleOwner()
 
@@ -169,6 +173,84 @@ class VoiceInput : InputMethodService() {
                         withDismissAction,
                         duration
                     )
+                }
+            }
+
+            val dictationScope = rememberCoroutineScope()
+
+            fun commitDictation(raw: String) {
+                dictationScope.launch {
+                    val ic = currentInputConnection
+                    if (raw.isBlank()) {
+                        ic?.finishComposingText()
+                    } else {
+                        val text = dev.soupslurpr.transcribro.claude.ClaudeSmoother.process(context, raw).trim()
+                        dev.soupslurpr.transcribro.claude.DiagLog.i("Tastatur: füge ein \"$text\"")
+                        ic?.commitText((if (dictationNeedsLeadingSpace) " " else "") + text, 1)
+                        if (preferencesUiState.autoSendTranscription.second.value) {
+                            ic?.performEditorAction(EditorInfo.IME_ACTION_SEND)
+                        }
+                    }
+                    isRecognizing = false
+                    isSpeaking = false
+                    if (audioManager.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                        stoppedRecognitionMediaPlayer.start()
+                    }
+                    if (raw.isNotBlank() && preferencesUiState.autoSwitchToPreviousInputMethod.second.value) {
+                        this@VoiceInput.switchToPreviousInputMethod()
+                    }
+                }
+            }
+
+            val dictation = remember {
+                dev.soupslurpr.transcribro.claude.SystemDictation(
+                    context = applicationContext,
+                    onReady = {
+                        if (audioManager.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                            startedRecognitionMediaPlayer.start()
+                        }
+                    },
+                    onSpeaking = { isSpeaking = it },
+                    onLive = { live ->
+                        currentInputConnection?.setComposingText(
+                            (if (dictationNeedsLeadingSpace) " " else "") + live, 1
+                        )
+                    },
+                    onFinished = { raw -> commitDictation(raw) },
+                    onFailed = { msg ->
+                        currentInputConnection?.finishComposingText()
+                        isRecognizing = false
+                        isSpeaking = false
+                        cancelSnackbarJobAndLaunch(msg, withDismissAction = true)
+                    },
+                )
+            }
+            systemDictation = dictation
+            androidx.compose.runtime.DisposableEffect(dictation) {
+                onDispose {
+                    dictation.destroy()
+                    if (systemDictation === dictation) systemDictation = null
+                }
+            }
+
+            fun startDictation() {
+                stopRequested = false
+                if (dev.soupslurpr.transcribro.claude.ClaudeSettings.useSystemRecognizer(context)) {
+                    val before = currentInputConnection?.getTextBeforeCursor(1, 0)
+                    dictationNeedsLeadingSpace = !before.isNullOrEmpty() && !before.last().isWhitespace()
+                    isRecognizing = true
+                    systemDictation?.start(autoStop = autoStopRecognition)
+                } else {
+                    speechRecognizer.value?.startListening(getStartListeningIntent(autoStopRecognition))
+                }
+            }
+
+            fun stopDictation() {
+                stopRequested = true
+                if (systemDictation?.isActive == true) {
+                    systemDictation?.stop()
+                } else {
+                    speechRecognizer.value?.stopListening()
                 }
             }
 
@@ -442,11 +524,7 @@ class VoiceInput : InputMethodService() {
                                             })
 
                                             if (autoStartRecognition) {
-                                                speechRecognizer.value!!.startListening(
-                                                    getStartListeningIntent(
-                                                        autoStopRecognition
-                                                    )
-                                                )
+                                                startDictation()
                                             }
                                         }
                                     }
@@ -480,7 +558,7 @@ class VoiceInput : InputMethodService() {
                                                 ) {
                                                     OutlinedIconButton(
                                                         onClick = {
-                                                            speechRecognizer.value?.cancel()
+                                                            speechRecognizer.value?.cancel(); systemDictation?.cancel(); currentInputConnection?.finishComposingText()
                                                             isRecognizing = false
 
                                                             val intent = context.packageManager
@@ -505,7 +583,7 @@ class VoiceInput : InputMethodService() {
                                                     Spacer(modifier = Modifier.size(8.dp))
                                                     FilledTonalIconButton(
                                                         onClick = {
-                                                            speechRecognizer.value?.cancel()
+                                                            speechRecognizer.value?.cancel(); systemDictation?.cancel(); currentInputConnection?.finishComposingText()
                                                             isRecognizing = false
                                                             switchToPreviousInputMethod()
                                                         },
@@ -525,7 +603,7 @@ class VoiceInput : InputMethodService() {
                                                 OutlinedButton(
                                                     onClick = {
                                                         if (isRecognizing) {
-                                                            speechRecognizer.value?.cancel()
+                                                            speechRecognizer.value?.cancel(); systemDictation?.cancel(); currentInputConnection?.finishComposingText()
                                                             isRecognizing = false
                                                         }
                                                     },
@@ -545,15 +623,9 @@ class VoiceInput : InputMethodService() {
                                                 checked = isRecognizing,
                                                 onCheckedChange = {
                                                     if (isRecognizing) {
-                                                        stopRequested = true
-                                                        speechRecognizer.value?.stopListening()
+                                                        stopDictation()
                                                     } else {
-                                                        stopRequested = false
-                                                        speechRecognizer.value?.startListening(
-                                                            getStartListeningIntent(
-                                                                autoStopRecognition
-                                                            )
-                                                        )
+                                                        startDictation()
                                                     }
                                                 },
                                                 modifier = Modifier
@@ -575,7 +647,7 @@ class VoiceInput : InputMethodService() {
                                                     )
                                                     Text(
                                                         text = when {
-                                                            isRecognizing && stopRequested -> "Wird transkribiert …\nbitte warten"
+                                                            isRecognizing && stopRequested -> "Wird verarbeitet …\nbitte warten"
                                                             isRecognizing && isSpeaking -> "Höre zu …\nzum Beenden tippen"
                                                             isRecognizing -> "Aufnahme läuft\nzum Beenden tippen"
                                                             else -> "Tippen zum Diktieren"
@@ -952,7 +1024,7 @@ class VoiceInput : InputMethodService() {
     }
 
     override fun onFinishInput() {
-        speechRecognizer.value?.cancel()
+        speechRecognizer.value?.cancel(); systemDictation?.cancel(); currentInputConnection?.finishComposingText()
         isRecognizing = false
     }
 
@@ -960,9 +1032,11 @@ class VoiceInput : InputMethodService() {
         super.onDestroy()
         voiceInputLifecycleOwner.onDestroy()
 
-        speechRecognizer.value?.cancel()
+        speechRecognizer.value?.cancel(); systemDictation?.cancel(); currentInputConnection?.finishComposingText()
         speechRecognizer.value?.destroy()
         speechRecognizer.value = null
+        systemDictation?.destroy()
+        systemDictation = null
     }
 
     private fun getStartListeningIntent(longForm: Boolean): Intent {

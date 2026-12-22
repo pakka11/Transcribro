@@ -9,6 +9,8 @@ object ClaudeSettings {
     fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     fun language(context: Context): String = prefs(context).getString("language", "de")!!.trim().ifEmpty { "de" }
+    /** true: phone's built-in (online) recognizer; false: local Whisper model. */
+    fun useSystemRecognizer(context: Context): Boolean = prefs(context).getBoolean("use_system_recognizer", true)
     fun enabled(context: Context): Boolean = prefs(context).getBoolean("claude_enabled", false)
     fun apiKey(context: Context): String = prefs(context).getString("api_key", "")!!.trim()
     fun model(context: Context): String = prefs(context).getString("model", "claude-haiku-5-5")!!.trim().ifEmpty { "claude-haiku-5-5" }
